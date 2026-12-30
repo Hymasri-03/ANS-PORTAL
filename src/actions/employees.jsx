@@ -4,7 +4,7 @@ import { Form, FormError } from '../components/Form.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { Badge, DayBadge, Select } from '../components/ui.jsx';
 import { ROLES } from '../data/constants.js';
-import { MONTHS, createId, formatDate, formatINR, nowISO, parseDate, today } from '../lib/utils.js';
+import { formatDate, formatDuration, formatINR, formatTime, MONTHS, createId, nowISO, parseDate, today } from '../lib/utils.js';
 import {
   can,
   currentUser,
@@ -32,26 +32,34 @@ export function openEmployee(id) {
   ]
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
     .slice(0, 6);
+  const docs = db.requests
+    .filter((r) => r.empId === id && r.doc)
+    .map((r) => ({ name: r.doc, label: `${requestLabel(r)} · ${formatDate(r.from || r.date)}` }));
+  const todayInfo = dayInfo(e, T, T);
   const s = db.salary[id];
   const body = (
     <>
-      <div className="who" style={{ marginBottom: '16px' }}>
-        <Avatar employee={e} size={56} />
-        <span>
-          <b style={{ fontSize: '18px' }}>{e.name}</b>
-          <small>
-            {e.code} · {e.desig} · {ROLES[e.role]}
-          </small>
-        </span>
+      <div className="who" style={{ marginBottom: '16px', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <div className="who">
+          <Avatar employee={e} size={56} />
+          <span>
+            <b style={{ fontSize: '18px' }}>{e.name}</b>
+            <small>
+              {e.code} · {e.desig}
+            </small>
+          </span>
+        </div>
+        <Badge status={e.status} />
       </div>
+
+      <h4 style={{ margin: '14px 0 8px' }}>Personal &amp; Contact Information</h4>
       <dl className="kv">
         {[
-          ['Department', e.dept],
-          ['Reporting to', nameOf(e.mgr)],
-          ['Joined', formatDate(e.join)],
-          ['Status', e.status],
+          ['Employee ID', e.code],
           ['Email', e.email],
-          ['Phone', e.phone],
+          ['Phone', e.phone || '—'],
+          ['Work location', e.loc || '—'],
+          ['Emergency contact', e.emergency || 'Not added'],
         ].map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -59,8 +67,34 @@ export function openEmployee(id) {
           </div>
         ))}
       </dl>
-      <h4 style={{ margin: '18px 0 8px' }}>Today</h4>
-      <DayBadge day={dayInfo(e, T, T)} />
+
+      <h4 style={{ margin: '18px 0 8px' }}>Professional &amp; Employment Details</h4>
+      <dl className="kv">
+        {[
+          ['Department', e.dept],
+          ['Designation', e.desig],
+          ['Portal role', ROLES[e.role]],
+          ['Reporting manager', nameOf(e.mgr)],
+          ['Employment type', e.type || 'Full-time'],
+          ['Joining date', formatDate(e.join)],
+        ].map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <h4 style={{ margin: '18px 0 8px' }}>Today’s Attendance</h4>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+        <DayBadge day={todayInfo} />
+        {todayInfo.in != null && (
+          <small className="muted">
+            {formatTime(todayInfo.in)} – {todayInfo.out != null ? formatTime(todayInfo.out) : 'now'} ·{' '}
+            {formatDuration(todayInfo.worked)}
+          </small>
+        )}
+      </div>
       <h4 style={{ margin: '18px 0 8px' }}>{MONTHS[d.getMonth()]} attendance</h4>
       <div className="sum3">
         <div>
@@ -122,6 +156,22 @@ export function openEmployee(id) {
           </div>
         </>
       ) : null}
+      <h4 style={{ margin: '18px 0 8px' }}>Employee Documents</h4>
+      {docs.length ? (
+        <div className="list">
+          {docs.map((doc, idx) => (
+            <div key={idx} className="li">
+              <Icon name="report" size={16} />
+              <div className="grow">
+                <b>{doc.name}</b>
+                <small>{doc.label}</small>
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="empty-s">No supporting documents attached.</div>
+      )}
       <h4 style={{ margin: '18px 0 8px' }}>Recent requests</h4>
       {reqs.length ? (
         <div className="list">

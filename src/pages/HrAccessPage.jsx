@@ -1,3 +1,4 @@
+import { viewRequest } from '../actions/requests.jsx';
 import { Person } from '../components/Avatar.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Icon } from '../components/Icon.jsx';
@@ -11,15 +12,22 @@ export function HrAccessPage() {
   const pend = (t) =>
     db.requests.filter((r) => r.type === t && r.status === 'pending' && r.routeTo.includes('hr'))
       .length;
+  const hrPendingRequests = db.requests
+    .filter((r) => r.status === 'pending' && r.routeTo.includes('hr'))
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
   return (
     <>
       <PageHeader
         title="HR Portal Access"
-        subtitle="Authorized, read-only view of HR operations and employee attendance."
+        subtitle="Authorized, read-only view of HR operations and employee attendance. Separated from general administrative records."
       />
       <p className="note">
         <Icon name="lock" />
-        <span>View only. HR decisions and payroll remain with the HR Manager.</span>
+        <span>
+          View only. HR decisions, leave balance adjustments, and confidential payroll remain
+          restricted to the HR Manager.
+        </span>
       </p>
       <div className="stats">
         <StatCard
@@ -48,19 +56,42 @@ export function HrAccessPage() {
           icon="edit"
         />
       </div>
-      <Card title="Pending with HR">
+      <Card title="Pending with HR (Read-only)">
         <DataTable
-          columns={[{ l: 'Employee' }, { l: 'Request' }, { l: 'When' }, { l: 'Submitted' }]}
-          rows={db.requests
-            .filter((r) => r.status === 'pending' && r.routeTo.includes('hr'))
-            .map((r) => ({
+          columns={[
+            { l: 'Employee' },
+            { l: 'Department' },
+            { l: 'Request' },
+            { l: 'When' },
+            { l: 'Submitted' },
+            { l: '' },
+          ]}
+          rows={hrPendingRequests.map((r) => {
+            const e = employeeById(r.empId);
+            return {
+              onClick: () => viewRequest({ id: r.id }),
               cells: [
-                <Person employee={employeeById(r.empId)} />,
+                <Person employee={e} detail={e?.code} />,
+                e?.dept || '—',
                 requestLabel(r),
                 <RequestWhen request={r} />,
                 formatDateTime(r.createdAt),
+                <div className="ra">
+                  <button
+                    type="button"
+                    className="btn sm gh"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      viewRequest({ id: r.id });
+                    }}
+                  >
+                    Details
+                  </button>
+                </div>,
               ],
-            }))}
+            };
+          })}
+          search="Search HR queue"
           empty="Nothing pending with HR."
         />
       </Card>

@@ -1,10 +1,11 @@
 import { openCorrection } from '../actions/attendance.jsx';
 import { moveCalendar } from '../actions/navigation.js';
+import { LiveDuration } from '../components/Clock.jsx';
 import { DataTable } from '../components/DataTable.jsx';
 import { Icon } from '../components/Icon.jsx';
 import { MonthCalendar } from '../components/MonthCalendar.jsx';
 import { YearBars } from '../components/YearAttendance.jsx';
-import { Approver, Badge, Card, DayBadge, PageHeader, ReentryNote } from '../components/ui.jsx';
+import { Approver, Badge, Card, DayBadge, PageHeader, ReentryNote, StatCard } from '../components/ui.jsx';
 import {
   MONTHS,
   formatDate,
@@ -14,7 +15,7 @@ import {
   pad,
   today,
 } from '../lib/utils.js';
-import { dayInfo, monthSummary, spans } from '../store/engine.js';
+import { attendanceRate, breakMinutes, dayInfo, monthSummary, spans } from '../store/engine.js';
 import { db, ui } from '../store/state.js';
 
 export function AttendancePage({ user }) {
@@ -47,6 +48,16 @@ export function AttendancePage({ user }) {
     .filter((c) => c.empId === user.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const yrs = monthSummary(user, y, m - 1, T);
+  const todayInfo = dayInfo(user, T, T);
+  const todayOv = db.att[user.id + '|' + T];
+  const todayGap = breakMinutes(todayOv);
+  const todayWorked =
+    todayInfo.in != null && todayInfo.out == null ? (
+      <LiveDuration since={todayInfo.in + todayGap} />
+    ) : (
+      formatDuration(todayInfo.worked)
+    );
+  const rate = attendanceRate(yrs);
   return (
     <>
       <PageHeader
@@ -59,6 +70,57 @@ export function AttendancePage({ user }) {
           </a>
         }
       />
+      <div className="stats">
+        <StatCard
+          label="Today’s status"
+          value={
+            todayInfo.status === 'leave'
+              ? 'On leave'
+              : todayInfo.status === 'wfh'
+                ? 'WFH'
+                : todayInfo.status === 'present'
+                  ? todayInfo.late
+                    ? 'Late'
+                    : 'Present'
+                  : todayInfo.status === 'holiday'
+                    ? 'Holiday'
+                    : todayInfo.status === 'weekoff'
+                      ? 'Week off'
+                      : 'Not checked in'
+          }
+          tone={
+            todayInfo.status === 'present'
+              ? todayInfo.late
+                ? 'warn'
+                : 'ok'
+              : todayInfo.status === 'wfh'
+                ? 'wfh'
+                : todayInfo.status === 'leave'
+                  ? 'leave'
+                  : ''
+          }
+          icon="check"
+        />
+        <StatCard
+          label="Check-in / out"
+          value={todayInfo.in != null ? formatTime(todayInfo.in) : '—'}
+          note={todayInfo.out != null ? `Out: ${formatTime(todayInfo.out)}` : todayInfo.in != null ? 'Currently checked in' : 'Not checked in yet'}
+          icon="clock"
+        />
+        <StatCard
+          label="Working hours today"
+          value={todayWorked}
+          note={todayGap ? `${formatDuration(todayGap)} break` : 'Current shift'}
+          icon="clock"
+        />
+        <StatCard
+          label={`${MONTHS[m - 1]} attendance`}
+          value={rate == null ? '—' : `${rate}%`}
+          note={`${yrs.present + yrs.wfh} days attended`}
+          tone="ok"
+          icon="chart"
+        />
+      </div>
       <div className="grid">
         <div className="c8">
           <Card
@@ -92,7 +154,7 @@ export function AttendancePage({ user }) {
         </div>
         <div className="c4">
           <Card title={formatDay(selD)}>
-            <dl className="kv" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <dl className="kv" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(130px,1fr))' }}>
               {[
                 ['Status', <DayBadge day={i} />],
                 ['Worked', formatDuration(i.worked)],

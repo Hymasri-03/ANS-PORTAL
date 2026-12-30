@@ -78,7 +78,10 @@ export function DashboardPage({ user }) {
     sr = slips.find((r) => r.month === ui.slipm) || slips[0],
     sl = sr && sr.lines.find((l) => l.empId === user.id),
     org = todayOrg(T),
-    m = employeeById(user.mgr);
+    m = employeeById(user.mgr),
+    myReports = db.reports
+      .filter((r) => r.empId === user.id)
+      .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at));
   let act = '';
   if (i.status !== 'leave') {
     if (inn == null)
@@ -477,6 +480,47 @@ export function DashboardPage({ user }) {
                 </div>
               ))}
             </dl>
+          </Card>
+        </div>
+        <div className="c12">
+          <Card
+            title={
+              <>
+                <Icon name="report" />
+                Daily work reports
+              </>
+            }
+            side={<GoLink to="work-reports">Submit / view all</GoLink>}
+          >
+            {myReports.length ? (
+              <div className="list">
+                {myReports.slice(0, 3).map((r, index) => {
+                  const proj = db.projects.find((p) => p.id === r.projectId);
+                  return (
+                    <div key={index} className="li">
+                      <div className="grow">
+                        <b>{proj ? proj.name : 'Project work'}</b>
+                        <small>
+                          {formatDate(r.date)} · {r.hours}h — {r.summary}
+                        </small>
+                      </div>
+                      {r.date === T ? (
+                        <Badge status="ok" text="Logged today" />
+                      ) : (
+                        <Badge status="approved" text={`${r.hours}h`} />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="empty-s">
+                You haven’t submitted a daily work report yet.{' '}
+                <a className="go" href="#work-reports">
+                  Submit today’s report <Icon name="arrow" size={14} />
+                </a>
+              </div>
+            )}
           </Card>
         </div>
         <div className="c12">

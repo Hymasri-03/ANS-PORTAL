@@ -109,8 +109,8 @@ export function YearlyAttendancePage() {
           ))}
         </div>
         <div
-          className="sum3"
-          style={{ marginTop: '14px', gridTemplateColumns: 'repeat(5,minmax(0,1fr))' }}
+          className="sum5"
+          style={{ marginTop: '14px' }}
         >
           <div>
             <b>{tot.present}</b>

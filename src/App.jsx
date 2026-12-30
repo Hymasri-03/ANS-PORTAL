@@ -1,7 +1,7 @@
 import { closeNav } from './actions/navigation.js';
 import { Layout } from './components/Layout.jsx';
 import { Modal, PrintArea, Toasts } from './components/Modal.jsx';
-import { allowed } from './data/navigation.js';
+import { allowed, pageMeta } from './data/navigation.js';
 import { applyTheme } from './lib/theme.js';
 import { LoginPage } from './pages/LoginPage.jsx';
 import { currentUser, resetCaches } from './store/engine.js';
@@ -30,10 +30,17 @@ export function App() {
   useEffect(applyTheme);
 
   useEffect(() => {
+    if (user && page) {
+      const meta = pageMeta(user, page);
+      ui.portal = meta.portalIndex;
+      document.title = `${meta.title} · ANS Employee & Management Portal`;
+    } else {
+      document.title = 'ANS Employee & Management Portal';
+    }
     if (page && window.location.hash !== '#' + page)
       window.history.replaceState(null, '', '#' + page);
     window.scrollTo(0, 0);
-  }, [page, user?.id]);
+  }, [page, user]);
 
   useEffect(() => {
     const onHashChange = () => {

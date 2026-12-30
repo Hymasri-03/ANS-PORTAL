@@ -6,10 +6,14 @@ import { commit, save, setPref } from '../store/store.js';
 
 export function goTo(d) {
   ui.pop = null;
-  location.hash = d.to;
+  ui.nav = false;
+  if (location.hash === '#' + d.to) refresh();
+  else location.hash = d.to;
 }
 
 export function goToPage(d) {
+  ui.pop = null;
+  ui.nav = false;
   if (location.hash === '#' + d.to) refresh();
   else location.hash = d.to;
 }
@@ -89,6 +93,22 @@ export function markAllNotificationsRead() {
   );
 }
 
+export function toggleNotificationRead(d) {
+  const user = currentUser();
+  const n = db.notifications.find((x) => x.id === d.id && x.to === user.id);
+  if (!n) return;
+  commit(() => {
+    n.read = !n.read;
+  });
+}
+
+export function clearNotification(d) {
+  const user = currentUser();
+  commit(() => {
+    db.notifications = db.notifications.filter((x) => !(x.id === d.id && x.to === user.id));
+  });
+}
+
 export function moveEventCalendar(d) {
   const T = today().slice(0, 7);
   if (d.n === '0') ui.ecal = T;
@@ -110,9 +130,13 @@ export function setTheme(d) {
 }
 
 export function switchPortal(d) {
-  const g = menuFor(currentUser())[+d.i];
+  const user = currentUser();
+  if (!user) return;
+  const g = menuFor(user)[+d.i];
+  if (!g) return;
   ui.portal = +d.i;
   ui.nav = false;
+  ui.pop = null;
   const v = g[1][0][0];
   if (location.hash === '#' + v) refresh();
   else location.hash = v;

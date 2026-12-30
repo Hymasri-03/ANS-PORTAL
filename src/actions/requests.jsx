@@ -1,7 +1,7 @@
 import { Avatar } from '../components/Avatar.jsx';
 import { Form, FormError } from '../components/Form.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { Select } from '../components/ui.jsx';
+import { Badge, Select } from '../components/ui.jsx';
 import { REQUEST_TYPES, ROLES, STATUS } from '../data/constants.js';
 import {
   MONTHS,
@@ -9,6 +9,7 @@ import {
   createId,
   formatDate,
   formatDateTime,
+  formatDuration,
   nowISO,
   parseTime,
   today,
@@ -27,6 +28,7 @@ import {
   pendingLeaveDays,
   requestLabel,
   roleHolders,
+  wfhUsed,
 } from '../store/engine.js';
 import { reqWhenText } from '../store/labels.js';
 import { closeModal, openModal, toast } from '../store/overlay.js';
@@ -70,20 +72,73 @@ export function cancelRequest(d) {
 }
 
 export function viewRequest(d) {
+  const user = currentUser();
   const r = db.requests.find((x) => x.id === d.id) || db.corrections.find((x) => x.id === d.id);
   if (!r) return;
   const e = employeeById(r.empId);
+  const dec = user && canDecide(user, r);
+  const isSelfPending = user && r.empId === user.id && r.status === 'pending';
+
+  let balanceInfo = null;
+  if (r.type === 'leave') {
+    if (r.leaveType === 'LOP') {
+      balanceInfo = 'Unpaid (Loss of pay)';
+    } else {
+      const bal = leaveBalance(r.empId, r.leaveType);
+      balanceInfo = `${bal} day(s) available (${r.days} requested)`;
+    }
+  } else if (r.type === 'permission') {
+    const used = db.requests.filter(
+      (x) =>
+        x.empId === r.empId &&
+        x.type === 'permission' &&
+        x.status === 'approved' &&
+        x.date.slice(0, 7) === r.date.slice(0, 7),
+    ).length;
+    balanceInfo = `${used} of ${db.policy.permPerMonth} used this month · ${formatDuration(r.toT - r.fromT)}`;
+  } else if (r.type === 'wfh') {
+    const used = wfhUsed(r.empId, r.from.slice(0, 7));
+    balanceInfo = `${used} of ${db.policy.wfhPerMonth} WFH days used this month`;
+  }
+
+  const stageText =
+    r.status === 'pending'
+      ? `Pending with ${r.routeTo.map((x) => ROLES[x]).join(' / ')}`
+      : (STATUS[r.status] || [r.status])[0];
+
+  const reviewerComments = r.history.filter(
+    (h) => h.remarks && h.remarks !== 'Submitted' && h.remarks !== 'Cancelled by employee',
+  );
+
   openModal(
     `${requestLabel(r)} — ${e.name}`,
     <>
+      <div
+        className="who"
+        style={{ marginBottom: '16px', justifyContent: 'space-between', flexWrap: 'wrap' }}
+      >
+        <div className="who">
+          <Avatar employee={e} size={48} />
+          <span>
+            <b style={{ fontSize: '16px' }}>{e.name}</b>
+            <small>
+              {e.code} · {e.dept} · {e.desig}
+            </small>
+          </span>
+        </div>
+        <Badge status={r.status} />
+      </div>
+
+      <h4 style={{ margin: '12px 0 8px' }}>Request Details</h4>
       <dl className="kv">
         {[
-          ['Employee', `${e.name} (${e.code})`],
+          ['Request ID', r.id],
           ['Type', requestLabel(r)],
+          ['Applied', formatDateTime(r.createdAt)],
           ['When', reqWhenText(r)],
-          ['Status', (STATUS[r.status] || [r.status])[0]],
-          ['Routed to', r.routeTo.map((x) => ROLES[x]).join(' / ')],
-          ['Attachment', r.attachment || '—'],
+          ['Approval stage', stageText],
+          ['Supporting document', r.attachment || 'None'],
+          ...(balanceInfo ? [['Applicable balance', balanceInfo]] : []),
         ].map(([k, v]) => (
           <div key={k}>
             <dt>{k}</dt>
@@ -91,29 +146,87 @@ export function viewRequest(d) {
           </div>
         ))}
       </dl>
+
       <h4 style={{ margin: '16px 0 6px' }}>Reason</h4>
       <p className="mt0">{r.reason}</p>
-      <h4 style={{ margin: '16px 0 6px' }}>Decision history</h4>
+
+      {reviewerComments.length > 0 && (
+        <>
+          <h4 style={{ margin: '16px 0 6px' }}>Reviewer Comments</h4>
+          <div className="list">
+            {reviewerComments.map((h, idx) => (
+              <div key={idx} className="li">
+                <div className="grow">
+                  <b>
+                    {nameOf(h.by)} ({ROLES[h.role] || ''})
+                  </b>
+                  <small>{h.remarks}</small>
+                </div>
+                <Badge status={h.status} />
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <h4 style={{ margin: '16px 0 8px' }}>Approval Progress Timeline</h4>
       <div className="hist">
         {r.history.map((h, index) => (
           <div key={index}>
             <b>
-              {(STATUS[h.status] || [h.status])[0]}
+              {index === 0 && h.status === 'pending'
+                ? 'Request Submitted'
+                : (STATUS[h.status] || [h.status])[0]}
               {h.override ? ' (management override)' : ''}
             </b>{' '}
-            — {nameOf(h.by)}, {ROLES[h.role] || ''}
+            — {nameOf(h.by)}
+            {h.role ? `, ${ROLES[h.role] || ''}` : ''}
             <small>
               {formatDateTime(h.at)}
               {h.prev ? ` · previous status: ${(STATUS[h.prev] || [h.prev])[0]}` : ''}
-              {h.remarks ? ' · ' + h.remarks : ''}
+              {h.remarks && h.remarks !== 'Submitted' ? ' · ' + h.remarks : ''}
             </small>
           </div>
         ))}
+        {r.status === 'pending' && (
+          <div>
+            <b>Pending Approval</b> — Awaiting {r.routeTo.map((x) => ROLES[x]).join(' / ')}
+            <small>Current stage in approval workflow</small>
+          </div>
+        )}
       </div>
     </>,
-    <button onClick={closeModal} className="btn">
-      Close
-    </button>,
+    <>
+      {dec && (
+        <>
+          <button
+            type="button"
+            onClick={() => openDecision({ v: 'approved', id: r.id })}
+            className="btn ok"
+          >
+            <Icon name="check" />
+            Approve
+          </button>
+          <button
+            type="button"
+            onClick={() => openDecision({ v: 'rejected', id: r.id })}
+            className="btn bad"
+          >
+            <Icon name="x" />
+            Reject
+          </button>
+        </>
+      )}
+      {isSelfPending && (
+        <button type="button" onClick={() => cancelRequest({ id: r.id })} className="btn bad">
+          Cancel request
+        </button>
+      )}
+      <button type="button" onClick={closeModal} className="btn gh">
+        Close
+      </button>
+    </>,
+    { drawer: true },
   );
 }
 

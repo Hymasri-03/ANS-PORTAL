@@ -1,13 +1,15 @@
 import { addHoliday, removeHoliday, submitPolicy } from '../actions/policy.js';
 import { Form } from '../components/Form.jsx';
 import { Icon } from '../components/Icon.jsx';
-import { Card, PageHeader, Select } from '../components/ui.jsx';
+import { RolePermissionMatrix } from '../components/RolePermissionMatrix.jsx';
+import { Card, PageHeader, Select, Tabs } from '../components/ui.jsx';
 import { DEPARTMENTS } from '../data/constants.js';
 import { formatDay, toTimeInput } from '../lib/utils.js';
-import { db } from '../store/state.js';
+import { db, ui } from '../store/state.js';
 
 export function PolicyPage() {
   const P = db.policy;
+  const tab = ui.tab.policyTab || 'policy';
   const days = [
     [1, 'Mon'],
     [2, 'Tue'],
@@ -21,17 +23,31 @@ export function PolicyPage() {
     <>
       <PageHeader
         title="Policy Settings"
-        subtitle={`Version ${P.version}. Shift, leave, permission and payroll rules. Load the approved ANS policy here — values shown are starting placeholders.`}
+        subtitle={`Version ${P.version}. Shift, leave, permission and payroll rules, plus Role & Permission Matrix preview.`}
       />
-      <p className="note warn">
-        <Icon name="alert" />
-        <span>
-          Break duration, working days, holidays, grace period, permission entitlement, leave
-          categories and deduction rates must come from the approved ANS policy. Every save creates
-          a new policy version in the audit log.
-        </span>
-      </p>
-      <Form onSubmit={submitPolicy}>
+      <div className="tt" style={{ marginBottom: 0 }}>
+        <Tabs
+          name="policyTab"
+          items={[
+            ['policy', 'Policy Configuration'],
+            ['matrix', 'Role & Permission Matrix (Preview)'],
+          ]}
+          current={tab}
+        />
+      </div>
+      {tab === 'matrix' ? (
+        <RolePermissionMatrix />
+      ) : (
+        <>
+          <p className="note warn">
+            <Icon name="alert" />
+            <span>
+              Break duration, working days, holidays, grace period, permission entitlement, leave
+              categories and deduction rates must come from the approved ANS policy. Every save
+              creates a new policy version in the audit log.
+            </span>
+          </p>
+          <Form onSubmit={submitPolicy}>
         <div className="grid">
           <div className="c6">
             <Card title="Shift & attendance">
@@ -220,6 +236,8 @@ export function PolicyPage() {
           </button>
         </div>
       </Form>
+        </>
+      )}
     </>
   );
 }

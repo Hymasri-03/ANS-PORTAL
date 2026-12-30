@@ -1,4 +1,4 @@
-import { MONTHS, formatINR } from '../lib/utils.js';
+import { MONTHS, formatDate, formatINR } from '../lib/utils.js';
 import { employeeById, netPay } from '../store/engine.js';
 
 import logo from '../assets/logo-light.png';
@@ -18,12 +18,17 @@ export function Payslip({ run, line: l }) {
           marginBottom: '12px',
         }}
       >
-        <img
-          className="slg"
-          src={logo}
-          alt="ANS Oceanverse Technologies"
-          style={{ height: '34px', width: 'auto' }}
-        />
+        <div>
+          <img
+            className="slg"
+            src={logo}
+            alt="ANS Oceanverse Technologies"
+            style={{ height: '34px', width: 'auto', display: 'block' }}
+          />
+          <small className="muted" style={{ display: 'block', marginTop: '4px' }}>
+            ANS Oceanverse Technologies Pvt. Ltd.
+          </small>
+        </div>
         <div style={{ textAlign: 'right' }}>
           <b>
             Payslip · {MONTHS[m - 1]} {y}
@@ -40,6 +45,8 @@ export function Payslip({ run, line: l }) {
           ['Employee ID', e.code],
           ['Designation', e.desig],
           ['Department', e.dept],
+          ['Location', e.loc || 'Hyderabad'],
+          ['Joined', formatDate(e.join)],
           ['Paid days', `${l.paid} of ${l.tw}`],
           ['Loss of pay days', l.lop || 0],
         ].map(([k, v]) => (
